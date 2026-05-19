@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Zoom Attendance Upload — TWP Gold Mind</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f7f8fa;color:#111827;padding:32px;min-height:100vh}
+.wrap{max-width:560px;margin:0 auto}
+h1{font-size:24px;font-weight:700;letter-spacing:-0.5px;margin-bottom:8px}
+.subtitle{color:#6b7280;font-size:13px;margin-bottom:32px}
+.card{background:white;border-radius:12px;padding:28px;border:1px solid #e5e7eb}
+label{display:block;font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;font-weight:600;margin-top:18px}
+label:first-of-type{margin-top:0}
+input[type=file]{width:100%;padding:12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;background:#f9fafb}
+.radio-group{display:flex;gap:12px}
+.radio-group label{flex:1;padding:14px;border:1px solid #d1d5db;border-radius:8px;cursor:pointer;text-align:center;margin:0;font-size:14px;text-transform:none;letter-spacing:0;font-weight:500;color:#111827;background:white}
+.radio-group input[type=radio]{display:none}
+.radio-group input[type=radio]:checked + span{color:#1f2937;font-weight:600}
+.radio-group label:has(input:checked){background:#1f2937;color:white;border-color:#1f2937}
+.btn{margin-top:24px;width:100%;background:#1f2937;color:white;border:none;padding:14px;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600}
+.btn:hover{background:#374151}
+.hint{margin-top:16px;font-size:12px;color:#9ca3af;line-height:1.6}
+.back{display:inline-block;margin-bottom:16px;color:#6b7280;font-size:13px;text-decoration:none}
+.back:hover{color:#111827}
+</style></head><body>
+<div class="wrap">
+  <a href="/" class="back">← Dashboard</a>
+  <h1>Zoom Attendance Upload</h1>
+  <div class="subtitle">Drop a Zoom participants CSV. Match by email · auto-skip team members · auto-dedupe re-joins.</div>
+  <div class="card">
+    <form method="POST" enctype="multipart/form-data" action="/admin/zoom-upload?key={{ key }}">
+      <input type="hidden" name="key" value="{{ key }}">
+
+      <label>CSV file</label>
+      <input type="file" name="file" accept=".csv" required>
+
+      <label>Session type</label>
+      <div class="radio-group">
+        <label><input type="radio" name="day_type" value="Daily" checked><span>Daily (Day 1–5)</span></label>
+        <label><input type="radio" name="day_type" value="VIP"><span>VIP session</span></label>
+      </div>
+
+      <button class="btn" type="submit">Process CSV</button>
+      <div class="hint">
+        Day Number is derived from the meeting date in the CSV (or filename like <code>participants_&lt;id&gt;_YYYY_MM_DD.csv</code>) against the Masterclass_Schedule table.
+        If the date isn't in the schedule, the upload is rejected with a clear error — no silent guesses.
+        VIP attendance only flips the flag for attendees whose Ticket Type is "VIP Gold"; gatecrashers are reported separately.
+      </div>
+    </form>
+  </div>
+</div>
+</body></html>
