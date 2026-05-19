@@ -562,3 +562,132 @@ def aggregate_for_dashboard(baserow_token, schedule_table_id, attendance_table_i
         "leaks_total": len(leaks),
         "leaks_preview": sorted(leaks, key=lambda x: -x["duration"])[:50],
     }
+
+
+def aggregate_gold_mind_live(baserow_token, schedule_table_id, attendance_table_id, journey_table_id):
+    """Aggregation for the Gold_Mind_Live_Attendance table (Segment-based).
+    Returns total + per-segment counts + per-session breakdown + per-segment sample rows.
+    """
+    try:
+        schedule = baserow_list_all(baserow_token, schedule_table_id)
+        attendance = baserow_list_all(baserow_token, attendance_table_id)
+        journey = baserow_list_all(baserow_token, journey_table_id)
+    except requests.HTTPError as e:
+        return {"available": False, "error": str(e)[:300]}
+
+    def _v(field):
+        return field.get("value") if isinstance(field, dict) else (field or "")
+
+    SEGMENTS = ("client", "signup", "ghl_lead", "walkin", "bot", "team")
+
+    overall_counts = {s: 0 for s in SEGMENTS}
+    overall_duration = {s: [] for s in SEGMENTS}
+    for a in attendance:
+        seg = _v(a.get("Segment"))
+        if seg in overall_counts:
+            overall_counts[seg] += 1
+            overall_duration[seg].append(float(a.get("Duration Minutes") or 0))
+
+    total_attendees = sum(overall_counts.values())
+    real_attendees = total_attendees - overall_counts["team"] - overall_counts["bot"]
+
+    # Per-session breakdown
+    sessions = []
+    for s in sorted(schedule, key=lambda r: (_v(r.get("Day Type")) or "z", int(r.get("Day Number") or 0))):
+        s_type = _v(s.get("Day Type")) or "Daily"
+        s_num = int(s.get("Day Number") or 0)
+        s_date = s.get("Meeting Date") or ""
+        rows = [a for a in attendance
+                if _v(a.get("Day Type")) == s_type and int(a.get("Day Number") or 0) == s_num]
+        if not rows:
+            sessions.append({
+                "day_type": s_type, "day_number": s_num, "meeting_date": s_date,
+                "uploaded": False, "total": 0, "real": 0, "by_segment": {s:0 for s in SEGMENTS},
+                "show_up_pct": 0, "avg_duration": 0,
+            })
+            continue
+        by_seg = {seg: 0 for seg in SEGMENTS}
+        durations_real = []
+        for a in rows:
+            seg = _v(a.get("Segment"))
+            if seg in by_seg:
+                by_seg[seg] += 1
+            if seg not in ("team", "bot"):
+                durations_real.append(float(a.get("Duration Minutes") or 0))
+        total = len(rows)
+        real = total - by_seg["team"] - by_seg["bot"]
+        signups_total = len([j for j in journey if j.get("Email")])
+        attended_signup_side = by_seg["client"] + by_seg["signup"]
+        sessions.append({
+            "day_type": s_type, "day_number": s_num, "meeting_date": s_date,
+            "uploaded": True,
+            "total": total, "real": real,
+            "by_segment": by_seg,
+            "signups_total": signups_total,
+            "show_up_pct": round(attended_signup_side / signups_total * 100, 1) if signups_total else 0,
+            "avg_duration": round(sum(durations_real) / len(durations_real), 1) if durations_real else 0,
+        })
+
+    # Sample rows per segment for tile previews (top by duration)
+    samples = {}
+    for seg in SEGMENTS:
+        rows = [a for a in attendance if _v(a.get("Segment")) == seg]
+        rows.sort(key=lambda a: -float(a.get("Duration Minutes") or 0))
+        samples[seg] = [
+            {
+                "email": a.get("Email") or "",
+                "name": a.get("Name (Zoom Raw)") or "",
+                "duration": int(a.get("Duration Minutes") or 0),
+                "programs": a.get("Programs") or "",
+                "ticket_type": a.get("Ticket Type") or "",
+                "day_number": int(a.get("Day Number") or 0),
+                "day_type": _v(a.get("Day Type")) or "",
+                "match_via": _v(a.get("Match Via")) or "",
+            }
+            for a in rows[:10]
+        ]
+
+    return {
+        "available": True,
+        "total_attendees": total_attendees,
+        "real_attendees": real_attendees,
+        "by_segment": overall_counts,
+        "avg_duration_by_segment": {
+            s: round(sum(overall_duration[s]) / len(overall_duration[s]), 1) if overall_duration[s] else 0
+            for s in SEGMENTS
+        },
+        "sessions": sessions,
+        "samples": samples,
+        "baserow_url": "https://baserow.io/database/424454/table/" + str(attendance_table_id),
+    }
+
+
+def list_segment_rows(baserow_token, attendance_table_id, segment, day_type=None, day_number=None):
+    """Return all rows for a given segment, optionally filtered by day. Used by the
+    Replit drill-down page.
+    """
+    rows = baserow_list_all(baserow_token, attendance_table_id)
+    def _v(f): return f.get("value") if isinstance(f, dict) else (f or "")
+    out = []
+    for a in rows:
+        if _v(a.get("Segment")) != segment:
+            continue
+        if day_type and _v(a.get("Day Type")) != day_type:
+            continue
+        if day_number is not None and int(a.get("Day Number") or 0) != day_number:
+            continue
+        out.append({
+            "email": a.get("Email") or "",
+            "name": a.get("Name (Zoom Raw)") or "",
+            "duration": int(a.get("Duration Minutes") or 0),
+            "day_type": _v(a.get("Day Type")) or "",
+            "day_number": int(a.get("Day Number") or 0),
+            "join_time": a.get("Join Time") or "",
+            "leave_time": a.get("Leave Time") or "",
+            "join_count": int(a.get("Join Count") or 0),
+            "programs": a.get("Programs") or "",
+            "ticket_type": a.get("Ticket Type") or "",
+            "match_via": _v(a.get("Match Via")) or "",
+        })
+    out.sort(key=lambda r: -r["duration"])
+    return out

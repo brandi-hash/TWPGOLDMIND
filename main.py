@@ -42,9 +42,20 @@ def _resolve_masterclass_table_ids(config_rows):
     from the Config table (set by setup_masterclass_baserow.py).
     Returns (schedule_id, attendance_id) or (None, None) if not yet provisioned.
     """
-    kv = {c.get('Name'): c.get('Value') for c in config_rows}
+    kv = {(c.get('Name') or c.get('Key')): c.get('Value') for c in config_rows}
     sid = kv.get('masterclass_schedule_table_id')
     aid = kv.get('masterclass_attendance_table_id')
+    try:
+        return (int(sid) if sid else None, int(aid) if aid else None)
+    except (TypeError, ValueError):
+        return (None, None)
+
+
+def _resolve_gold_mind_live_ids(config_rows):
+    """Pull Gold_Mind_Live_Schedule + Gold_Mind_Live_Attendance table IDs from Config."""
+    kv = {(c.get('Name') or c.get('Key')): c.get('Value') for c in config_rows}
+    sid = kv.get('gold_mind_live_schedule_table_id')
+    aid = kv.get('gold_mind_live_attendance_table_id')
     try:
         return (int(sid) if sid else None, int(aid) if aid else None)
     except (TypeError, ValueError):
@@ -216,6 +227,7 @@ def api_dashboard():
         'attendance': {f'day_{d}': day_attended[d] for d in range(1, 6)},
         'vip_attendance': {'day_1': vip_day1_attended, 'signups': len(vip_leads)},
         'masterclass_attendance': _build_masterclass_block(config),
+        'gold_mind_live': _build_gold_mind_live_block(config),
         'ads': {
             'spend': round(total_spend, 2), 'impressions': total_imp, 'clicks': total_clicks,
             'leads': total_ad_leads,
@@ -279,6 +291,19 @@ def _build_masterclass_block(config_rows):
         return {'available': False, 'reason': str(e)[:300]}
 
 
+def _build_gold_mind_live_block(config_rows):
+    """Gold_Mind_Live aggregation — total attendance + segment breakdown for the
+    Gold Mind Live launch (5/18-5/22 + VIP).
+    """
+    schedule_id, attendance_id = _resolve_gold_mind_live_ids(config_rows)
+    if not (schedule_id and attendance_id):
+        return {'available': False, 'reason': 'Gold_Mind_Live tables not provisioned yet.'}
+    try:
+        return ma.aggregate_gold_mind_live(BASEROW_TOKEN, schedule_id, attendance_id, TABLES['journey'])
+    except Exception as e:
+        return {'available': False, 'reason': str(e)[:300]}
+
+
 @app.route('/')
 def dashboard():
     return render_template('index.html')
@@ -335,6 +360,38 @@ def zoom_upload_process():
         tb = traceback.format_exc()
         return render_template('zoom_result.html', error=f"{e}\n\n{tb}"), 500
     return render_template('zoom_result.html', summary=summary, key=UPLOAD_KEY)
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Gold Mind Live — segment drill-down (click-into list from dashboard tile)
+# ─────────────────────────────────────────────────────────────────────────
+
+
+VALID_SEGMENTS = ('client', 'signup', 'ghl_lead', 'walkin', 'bot', 'team')
+
+
+@app.route('/segment/<segment>')
+def segment_drilldown(segment):
+    """Show every attendee in a given Segment. Public (read-only). Used by
+    the dashboard tile click-through.
+    """
+    if segment not in VALID_SEGMENTS:
+        abort(404)
+    config = fetch(TABLES['config'])
+    schedule_id, attendance_id = _resolve_gold_mind_live_ids(config)
+    if not attendance_id:
+        return render_template('segment_list.html',
+                               segment=segment, rows=[],
+                               error='Gold_Mind_Live tables not provisioned yet.'), 503
+    day_type = request.args.get('day_type') or None
+    day_number_raw = request.args.get('day_number')
+    day_number = int(day_number_raw) if day_number_raw and day_number_raw.isdigit() else None
+    rows = ma.list_segment_rows(BASEROW_TOKEN, attendance_id, segment,
+                                day_type=day_type, day_number=day_number)
+    return render_template('segment_list.html',
+                           segment=segment, rows=rows,
+                           day_type=day_type, day_number=day_number,
+                           baserow_url=f'https://baserow.io/database/{DB_ID}/table/{attendance_id}')
 
 
 if __name__ == '__main__':

@@ -117,6 +117,66 @@ function render(d) {
     dayCells += `<div class="day-cell"><div class="day-label">Day ${d2}</div><div class="day-stat">${n}</div><div class="day-pct">${pct}%</div></div>`;
   }
 
+  // Gold Mind Live — total + breakdown with click-through to /segment/<segment>
+  const gm = d.gold_mind_live || {available: false};
+  let gmSection = '';
+  if (gm.available) {
+    const seg = gm.by_segment || {};
+    const avg = gm.avg_duration_by_segment || {};
+    const segChip = (name, count, color, sublabel) =>
+      `<a href="/segment/${name}" style="text-decoration:none;color:inherit">
+        <div class="card" style="cursor:pointer;border-left:4px solid ${color}">
+          <div class="stat-label" style="text-transform:uppercase;font-size:11px">${name.replace('_',' ')}</div>
+          <div class="stat" style="color:${color}">${count}</div>
+          <div class="stat-detail">${sublabel}</div>
+        </div></a>`;
+    let segCards = '';
+    segCards += segChip('client',   seg.client||0,   '#10b981', `paying · avg ${avg.client||0} min`);
+    segCards += segChip('signup',   seg.signup||0,   '#3b82f6', `registered · avg ${avg.signup||0} min`);
+    segCards += segChip('ghl_lead', seg.ghl_lead||0, '#eab308', `in CRM only · avg ${avg.ghl_lead||0} min`);
+    segCards += segChip('walkin',   seg.walkin||0,   '#f97316', `prospect · avg ${avg.walkin||0} min`);
+    segCards += segChip('team',     seg.team||0,     '#9ca3af', `filtered out`);
+    segCards += segChip('bot',      seg.bot||0,      '#6b7280', `filtered out`);
+
+    let dayCells = '';
+    (gm.sessions||[]).forEach(s => {
+      if (!s.uploaded) {
+        dayCells += `<div class="day-cell"><div class="day-label">${s.day_type} Day ${s.day_number}</div><div class="day-stat" style="color:#9ca3af">—</div><div class="day-pct">&nbsp;</div><div style="font-size:10px;color:#9ca3af;margin-top:8px">${s.meeting_date}</div></div>`;
+        return;
+      }
+      const pctCls = s.show_up_pct >= 70 ? 'pct-good' : s.show_up_pct >= 40 ? 'pct-warn' : 'pct-bad';
+      const bs = s.by_segment || {};
+      dayCells += `<div class="day-cell"><div class="day-label">${s.day_type} Day ${s.day_number}</div>
+        <div class="day-stat">${s.real}</div>
+        <div class="day-pct ${pctCls}">${s.show_up_pct}% show-up</div>
+        <div style="font-size:10px;color:#6b7280;margin-top:8px;line-height:1.5">
+          <a href="/segment/client?day_type=${s.day_type}&day_number=${s.day_number}" style="color:#10b981">${bs.client||0} clients</a> ·
+          <a href="/segment/signup?day_type=${s.day_type}&day_number=${s.day_number}" style="color:#3b82f6">${bs.signup||0} signups</a><br>
+          <a href="/segment/walkin?day_type=${s.day_type}&day_number=${s.day_number}" style="color:#f97316">${bs.walkin||0} walk-ins</a><br>
+          avg ${s.avg_duration} min
+        </div></div>`;
+    });
+
+    gmSection = `
+      <div class="section">
+        <h2>Gold Mind Live Attendance<span class="h2-sub">Click any segment tile or day to see the list</span></h2>
+        <div class="grid-3">
+          <div class="card card-hero">
+            <div class="stat-label">Total Attendees · all days</div>
+            <div class="stat stat-hero">${gm.total_attendees}</div>
+            <div class="stat-detail">${gm.real_attendees} real (team + bots excluded)</div>
+          </div>
+        </div>
+        <div style="margin-top:16px" class="grid">${segCards}</div>
+        <div style="margin-top:24px"><h2 style="font-size:14px;margin-bottom:8px">Per-day breakdown</h2><div class="day-grid">${dayCells}</div></div>
+        <div style="margin-top:12px;font-size:12px;color:#6b7280">
+          Raw view: <a href="${gm.baserow_url}" target="_blank">open Gold_Mind_Live_Attendance in Baserow ↗</a>
+        </div>
+      </div>`;
+  } else {
+    gmSection = `<div class="section"><h2>Gold Mind Live Attendance</h2><div class="card" style="color:#6b7280">${gm.reason || 'Not provisioned yet.'}</div></div>`;
+  }
+
   // Masterclass Attendance section — richer view sourced from Masterclass_Attendance
   const mc = d.masterclass_attendance || {available: false};
   const vip = d.vip_attendance || {day_1: 0, signups: 0};
@@ -204,6 +264,8 @@ function render(d) {
         <div class="card"><div class="stat-label">TWP Tour Tickets</div><div class="stat">${fmt(r.twp_tour.revenue)}</div><div class="stat-detail">${r.twp_tour.count} sold</div></div>
       </div>
       <table style="margin-top:16px"><thead><tr><th>Name</th><th>Email</th><th>Converted To</th><th style="text-align:right">Amount</th></tr></thead><tbody>${convRows}</tbody></table></div>
+
+    ${gmSection}
 
     ${mcSection}
   `;
