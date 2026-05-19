@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Zoom Upload Result — TWP Gold Mind</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f7f8fa;color:#111827;padding:32px;min-height:100vh}
+.wrap{max-width:900px;margin:0 auto}
+h1{font-size:24px;font-weight:700;letter-spacing:-0.5px;margin-bottom:8px}
+.subtitle{color:#6b7280;font-size:13px;margin-bottom:24px}
+.card{background:white;border-radius:12px;padding:24px;border:1px solid #e5e7eb;margin-bottom:16px}
+.banner-ok{background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;padding:16px 20px;border-radius:12px;margin-bottom:16px}
+.banner-err{background:#fef2f2;border:1px solid #fca5a5;color:#991b1b;padding:16px 20px;border-radius:12px;margin-bottom:16px;font-family:monospace;font-size:13px;white-space:pre-wrap;line-height:1.5}
+.banner-warn{background:#fffbeb;border:1px solid #fcd34d;color:#92400e;padding:16px 20px;border-radius:12px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.stat-card{background:white;border:1px solid #e5e7eb;border-radius:10px;padding:16px}
+.stat-label{font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:0.5px;font-weight:600;margin-bottom:6px}
+.stat-value{font-size:24px;font-weight:700}
+.stat-detail{font-size:11px;color:#6b7280;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:#f9fafb;padding:8px 12px;text-align:left;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:#6b7280;border-bottom:1px solid #e5e7eb}
+td{padding:8px 12px;border-bottom:1px solid #f3f4f6}
+.section-title{font-size:14px;font-weight:600;margin-bottom:12px;display:flex;justify-content:space-between;align-items:baseline}
+.count-pill{background:#1f2937;color:white;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600}
+.back{display:inline-block;margin-bottom:16px;color:#6b7280;font-size:13px;text-decoration:none}
+.back:hover{color:#111827}
+details{margin-top:8px}
+summary{cursor:pointer;font-size:13px;color:#1f2937;font-weight:600;padding:6px 0}
+.histogram{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}
+.hist-cell{background:#f9fafb;border-radius:8px;padding:12px;text-align:center;border:1px solid #e5e7eb}
+.hist-label{font-size:10px;color:#6b7280;text-transform:uppercase;font-weight:600}
+.hist-value{font-size:18px;font-weight:700;margin-top:4px}
+</style></head><body>
+<div class="wrap">
+  <a href="/admin/zoom-upload?key={{ key }}" class="back">← Upload another</a>
+  <h1>Zoom Upload Result</h1>
+
+  {% if error %}
+    <div class="banner-err">{{ error }}</div>
+  {% elif summary %}
+    {% if summary.ok %}
+      <div class="banner-ok">
+        <b>✓ Processed in {{ summary.duration_seconds }}s.</b>
+        {{ summary.day_type }} Day {{ summary.day_number }} · {{ summary.meeting_date }} · {{ summary.unique_attendees }} unique attendees.
+      </div>
+    {% else %}
+      <div class="banner-warn">
+        <b>⚠ Partial success.</b> Some writes failed:
+        <ul style="margin-top:8px;margin-left:20px">{% for e in summary.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <div class="grid">
+      <div class="stat-card"><div class="stat-label">Unique attendees</div><div class="stat-value">{{ summary.unique_attendees }}</div><div class="stat-detail">{{ summary.total_attendees_in_csv }} CSV rows pre-dedup</div></div>
+      <div class="stat-card"><div class="stat-label">Matched to signup</div><div class="stat-value" style="color:#10b981">{{ summary.matched_count }}</div><div class="stat-detail">{{ summary.journey_updates }} journey flags flipped</div></div>
+      <div class="stat-card"><div class="stat-label">Leak list</div><div class="stat-value" style="color:#f59e0b">{{ summary.unmatched_count }}</div><div class="stat-detail">attended, not in signups</div></div>
+      <div class="stat-card"><div class="stat-label">Team filtered</div><div class="stat-value" style="color:#6b7280">{{ summary.team_members_filtered }}</div><div class="stat-detail">excluded from show-up rate</div></div>
+    </div>
+
+    <div class="grid">
+      <div class="stat-card"><div class="stat-label">Avg duration</div><div class="stat-value">{{ summary.avg_duration_minutes }} min</div></div>
+      <div class="stat-card"><div class="stat-label">Rows created</div><div class="stat-value">{{ summary.rows_created }}</div></div>
+      <div class="stat-card"><div class="stat-label">Rows updated</div><div class="stat-value">{{ summary.rows_updated }}</div></div>
+      <div class="stat-card"><div class="stat-label">No-shows</div><div class="stat-value">{{ summary.no_show_count }}</div><div class="stat-detail">signed up, didn't show</div></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Duration buckets <span style="font-weight:400;color:#6b7280">non-team attendees</span></div>
+      <div class="histogram">
+        <div class="hist-cell"><div class="hist-label">0–14 min</div><div class="hist-value">{{ summary.bucket_counts['0-14'] }}</div></div>
+        <div class="hist-cell"><div class="hist-label">15–29 min</div><div class="hist-value">{{ summary.bucket_counts['15-29'] }}</div></div>
+        <div class="hist-cell"><div class="hist-label">30–44 min</div><div class="hist-value">{{ summary.bucket_counts['30-44'] }}</div></div>
+        <div class="hist-cell"><div class="hist-label">45–59 min</div><div class="hist-value">{{ summary.bucket_counts['45-59'] }}</div></div>
+        <div class="hist-cell"><div class="hist-label">60+ min</div><div class="hist-value">{{ summary.bucket_counts['60+'] }}</div></div>
+      </div>
+    </div>
+
+    {% if summary.vip_gatecrasher_count %}
+      <div class="card">
+        <div class="section-title">VIP gatecrashers <span class="count-pill">{{ summary.vip_gatecrasher_count }}</span></div>
+        <p style="font-size:12px;color:#6b7280;margin-bottom:12px">Attended VIP but Ticket Type ≠ VIP Gold. Did NOT flip the VIP flag.</p>
+        <table><thead><tr><th>Email</th><th>Name</th><th>Ticket Type</th></tr></thead><tbody>
+        {% for g in summary.vip_gatecrashers %}<tr><td>{{ g.email }}</td><td>{{ g.name }}</td><td>{{ g.ticket_type or '(no signup)' }}</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="section-title">Leak list — attended but not in signups <span class="count-pill">{{ summary.unmatched_count }}</span></div>
+      <p style="font-size:12px;color:#6b7280;margin-bottom:12px">Re-engagement / email-mismatch / referral list. Sort by duration desc.</p>
+      <details {% if summary.unmatched_count <= 20 %}open{% endif %}>
+        <summary>Show emails</summary>
+        <table style="margin-top:12px"><thead><tr><th>Email</th><th>Name</th><th style="text-align:right">Duration (min)</th></tr></thead><tbody>
+        {% for u in summary.unmatched_emails %}<tr><td>{{ u.email }}</td><td>{{ u.name }}</td><td style="text-align:right">{{ "%.1f" % u.duration }}</td></tr>{% endfor %}
+        {% if not summary.unmatched_emails %}<tr><td colspan="3" style="text-align:center;color:#9ca3af;padding:16px">None — every attendee matched a signup ✓</td></tr>{% endif %}
+        </tbody></table>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="section-title">No-shows preview <span class="count-pill">{{ summary.no_shows_total }}</span></div>
+      <p style="font-size:12px;color:#6b7280;margin-bottom:12px">Signed up but didn't attend this session. Re-engagement fuel.</p>
+      <details>
+        <summary>Show first 50</summary>
+        <table style="margin-top:12px"><thead><tr><th>Email</th><th>Name</th></tr></thead><tbody>
+        {% for n in summary.no_shows_preview %}<tr><td>{{ n.email }}</td><td>{{ n.name }}</td></tr>{% endfor %}
+        </tbody></table>
+      </details>
+    </div>
+  {% endif %}
+</div>
+</body></html>

@@ -117,6 +117,45 @@ function render(d) {
     dayCells += `<div class="day-cell"><div class="day-label">Day ${d2}</div><div class="day-stat">${n}</div><div class="day-pct">${pct}%</div></div>`;
   }
 
+  // Masterclass Attendance section — richer view sourced from Masterclass_Attendance
+  const mc = d.masterclass_attendance || {available: false};
+  const vip = d.vip_attendance || {day_1: 0, signups: 0};
+  let mcSection = '';
+  if (mc.available) {
+    let sessionCards = '';
+    mc.sessions.forEach(s => {
+      const pctCls = s.show_up_pct >= 70 ? 'pct-good' : s.show_up_pct >= 40 ? 'pct-warn' : 'pct-bad';
+      const badge = s.day_type === 'VIP'
+        ? '<span style="background:#f59e0b;color:white;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:600;margin-left:6px">VIP</span>'
+        : '';
+      const status = s.uploaded ? `${s.attended}/${s.signups}` : '<span style="color:#9ca3af">no CSV yet</span>';
+      const pctLine = s.uploaded ? `<div class="day-pct ${pctCls}">${s.show_up_pct}% show-up</div>` : '<div class="day-pct">&nbsp;</div>';
+      const detail = s.uploaded
+        ? `<div style="font-size:10px;color:#6b7280;margin-top:8px;line-height:1.4">avg ${s.avg_duration} min<br>${s.leak_count} leak${s.leak_count === 1 ? '' : 's'} · ${s.team_filtered} team</div>`
+        : `<div style="font-size:10px;color:#9ca3af;margin-top:8px">${s.meeting_date}</div>`;
+      sessionCards += `<div class="day-cell"><div class="day-label">${s.day_type} Day ${s.day_number}${badge}</div><div class="day-stat">${status}</div>${pctLine}${detail}</div>`;
+    });
+    const vipPct = vip.signups ? Math.round(vip.day_1 / vip.signups * 100) : 0;
+    mcSection = `
+      <div class="section">
+        <h2>Masterclass Attendance<span class="h2-sub">Live from Masterclass_Attendance · matched on email</span></h2>
+        <div class="day-grid">${sessionCards}</div>
+        <div style="margin-top:16px" class="grid">
+          <div class="card"><div class="stat-label">Total Daily Attendance</div><div class="stat">${totalAtt}</div><div class="stat-detail">across 5 daily sessions</div></div>
+          <div class="card"><div class="stat-label">VIP Day 1</div><div class="stat" style="color:#f59e0b">${vip.day_1}/${vip.signups}</div><div class="stat-detail">${vipPct}% VIP show-up</div></div>
+          <div class="card"><div class="stat-label">Total Leak List</div><div class="stat">${mc.leaks_total}</div><div class="stat-detail">attended, never signed up</div></div>
+          <div class="card"><div class="stat-label">Upload Zoom CSV</div><div style="margin-top:10px"><a href="/admin/zoom-upload" style="background:#1f2937;color:white;padding:8px 14px;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none;display:inline-block">Open uploader →</a></div></div>
+        </div>
+        ${mc.leaks_total > 0 ? `
+        <div class="card" style="margin-top:16px"><h2 style="font-size:14px;margin-bottom:12px">Top leak list — attended but not in signups</h2>
+          <table><thead><tr><th>Email</th><th>Name</th><th>Session</th><th style="text-align:right">Duration</th></tr></thead><tbody>
+          ${mc.leaks_preview.map(l => `<tr><td>${safeStr(l.email)}</td><td>${safeStr(l.name)}</td><td>${safeStr(l.day_type)} Day ${l.day_number}</td><td style="text-align:right">${l.duration.toFixed(0)} min</td></tr>`).join('')}
+          </tbody></table></div>` : ''}
+      </div>`;
+  } else {
+    mcSection = `<div class="section"><h2>Masterclass Attendance</h2><div class="card" style="color:#6b7280">Tables not provisioned yet. Run <code>scripts/setup_masterclass_baserow.py</code> locally, then upload a Zoom CSV at <a href="/admin/zoom-upload">/admin/zoom-upload</a>.</div></div>`;
+  }
+
   document.getElementById('content').innerHTML = `
     <div class="section"><h2>Revenue<span class="h2-sub">Front-end launch tickets</span></h2>
       <div class="grid-3">
@@ -166,7 +205,7 @@ function render(d) {
       </div>
       <table style="margin-top:16px"><thead><tr><th>Name</th><th>Email</th><th>Converted To</th><th style="text-align:right">Amount</th></tr></thead><tbody>${convRows}</tbody></table></div>
 
-    <div class="section"><h2>Daily Attendance</h2><div class="day-grid">${dayCells}</div></div>
+    ${mcSection}
   `;
 }
 
