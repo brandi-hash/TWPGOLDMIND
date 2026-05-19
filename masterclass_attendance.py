@@ -108,8 +108,12 @@ def parse_zoom_csv(file_bytes, filename=""):
         raise ValueError("Could not parse meeting metadata rows (lines 1-2)")
     meta = dict(zip(meta_headers, meta_values))
 
-    # Line 3 onward = participant headers + data.
-    participant_text = "\n".join(lines[2:])
+    # Line 3 onward = participant headers + data. Some Zoom exports include
+    # one or more blank lines between meta and the participant header — skip them.
+    participant_lines = lines[2:]
+    while participant_lines and not participant_lines[0].strip():
+        participant_lines = participant_lines[1:]
+    participant_text = "\n".join(participant_lines)
     reader = csv.DictReader(io.StringIO(participant_text))
     rows = [r for r in reader if (r.get("Email") or r.get("User Email") or "").strip()]
 
